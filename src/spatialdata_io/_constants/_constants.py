@@ -419,3 +419,33 @@ class VisiumHDKeys(ModeEnum):
     # Cell Segmentation keys
     CELL_SEG_KEY_HD = "cell_segmentations"
     NUCLEUS_SEG_KEY_HD = "nucleus_segmentations"
+
+
+@unique
+class SegmentationKeys(ModeEnum):
+    """Keys of the elements that segmentation readers add to a SpatialData object."""
+
+    # prefixes of the added elements; the method name is appended, e.g. ``cell_id_proseg``
+    CELL_ID_PREFIX = "cell_id_"
+    CELL_BOUNDARIES_PREFIX = "cell_boundaries_"
+    TABLE_PREFIX = "table_"
+    # defaults of the instrument SpatialData object
+    POINTS_KEY = "transcripts"
+    TRANSCRIPT_ID = "transcript_id"
+    # table annotation
+    REGION_KEY = "region"
+    INSTANCE_KEY = "cell_id"
+
+
+@unique
+class ProsegKeys(ModeEnum):
+    """Keys of the SpatialData output of *Proseg* >= 3 (``--output-spatialdata``)."""
+
+    # elements
+    TRANSCRIPTS = "transcripts"
+    CELL_BOUNDARIES = "cell_boundaries"
+    TABLE = "table"
+    # columns
+    TRANSCRIPT_ID = "transcript_id"
+    ASSIGNMENT = "assignment"
+    CELL = "cell"
