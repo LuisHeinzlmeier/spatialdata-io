@@ -34,6 +34,17 @@ INSTANCE_KEY = "cell_id"
 REGION_KEY = "region"
 
 
+def _is_integer(dtype) -> bool:
+    return pd.api.types.is_integer_dtype(dtype)
+
+
+def _as_keys(arr: np.ndarray, integer_ids: bool) -> np.ndarray:
+    """Transcript IDs as comparable numpy keys: int64 for integer IDs, otherwise strings (object array)."""
+    if integer_ids:
+        return np.asarray(arr).astype("int64")
+    return np.asarray(arr).astype(str).astype(object)
+
+
 def add_segmentation_result(
     sdata: SpatialData,
     method: str,
@@ -54,6 +65,7 @@ def add_segmentation_result(
         Name of the method; used as suffix of the added elements and column.
     cell_ids
         Cell ID per transcript, indexed by transcript ID. Transcripts missing from it are unassigned.
+        Transcript IDs may be integers or strings; cell IDs may be numbers or strings.
     boundaries
         Cell polygons indexed by cell ID, in the intrinsic coordinate system of the transcripts.
     table
@@ -87,16 +99,21 @@ def add_segmentation_result(
 
     # 1. Cell of each transcript, matched by transcript ID. The lookup uses sorted numpy arrays (not a pandas index)
     # and is assigned by position, so it is safe when dask processes several partitions in parallel threads.
-    ids = cell_ids.index.to_numpy().astype("int64")
-    values = cell_ids.to_numpy(dtype="float64")
+    # Integer IDs (e.g. Xenium) use a fast integer lookup; any other IDs (e.g. strings) are compared as strings.
+    integer_ids = _is_integer(cell_ids.index.dtype) and _is_integer(points[transcript_id_key].dtype)
+    ids = _as_keys(cell_ids.index.to_numpy(), integer_ids)
+    values = cell_ids.to_numpy()
+    numeric_values = np.issubdtype(values.dtype, np.number)
+    out_dtype = "float64" if numeric_values else "object"
+    values = values.astype(out_dtype)
     order = np.argsort(ids, kind="stable")
     ids_sorted, values_sorted = ids[order], values[order]
-    if (np.diff(ids_sorted) == 0).any():
+    if len(ids_sorted) > 1 and (ids_sorted[1:] == ids_sorted[:-1]).any():
         raise ValueError("`cell_ids` contains duplicated transcript IDs.")
 
     def _add_cell_ids(df: pd.DataFrame) -> pd.DataFrame:
-        query = df[transcript_id_key].to_numpy().astype("int64")
-        out = np.full(len(query), np.nan)
+        query = _as_keys(df[transcript_id_key].to_numpy(), integer_ids)
+        out = np.full(len(query), np.nan, dtype=out_dtype)
         if len(ids_sorted):
             pos = np.minimum(np.searchsorted(ids_sorted, query), len(ids_sorted) - 1)
             found = ids_sorted[pos] == query
@@ -106,7 +123,7 @@ def add_segmentation_result(
         return df
 
     meta = points._meta.copy()
-    meta[cell_col] = pd.Series(dtype="float64")
+    meta[cell_col] = pd.Series(dtype=out_dtype)
     new_points = points.map_partitions(_add_cell_ids, meta=meta)
     new_points.attrs.update(sdata.points[points_key].attrs)
     sdata.points[points_key] = new_points
