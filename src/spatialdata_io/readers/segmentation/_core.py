@@ -277,6 +277,24 @@ def _shared_coordinate_system(points: Any, labels: DataArray) -> str:
     return "global" if "global" in shared else sorted(shared)[0]
 
 
+def trace_label_polygons(mask: np.ndarray, to_points: np.ndarray | None = None) -> GeoDataFrame:
+    """Polygons of the labels of a 2D mask, indexed by label (``cell_id``), without the background (``0``).
+
+    Pixel ``(row, col)`` covers ``[col, col + 1) x [row, row + 1)``: spatialdata's `to_polygons` puts pixel centres on
+    whole numbers, so its polygons are shifted by half a pixel. ``to_points`` is an optional 3x3 affine matrix that
+    maps these pixel coordinates to the transcripts' intrinsic coordinates.
+    """
+    traced = to_polygons(Labels2DModel.parse(DataArray(np.asarray(mask), dims=("y", "x"))))
+    geometry = traced.geometry.translate(0.5, 0.5)
+    if to_points is not None:
+        a, b, xoff = to_points[0]
+        d, e, yoff = to_points[1]
+        geometry = geometry.affine_transform([a, b, d, e, xoff, yoff])
+    return GeoDataFrame(
+        geometry=geometry.to_numpy(), index=pd.Index(traced.index.to_numpy(dtype=np.int64), name=INSTANCE_KEY)
+    )
+
+
 def add_segmentation_labels(
     sdata: SpatialData,
     method: str,
@@ -350,14 +368,7 @@ def add_segmentation_labels(
     # 2. Polygons traced from the mask. spatialdata's `to_polygons` puts pixel centres on whole numbers; shifting by
     # half a pixel puts pixel corners on whole numbers, as in the transcript lookup above. The polygons are then
     # moved into the transcripts' intrinsic coordinates, which `add_segmentation_result` expects.
-    traced = to_polygons(Labels2DModel.parse(DataArray(mask, dims=("y", "x"))))
-    to_points = np.linalg.inv(to_pixels)
-    a, b, xoff = to_points[0]
-    d, e, yoff = to_points[1]
-    geometry = traced.geometry.translate(0.5, 0.5).affine_transform([a, b, d, e, xoff, yoff])
-    boundaries = GeoDataFrame(
-        geometry=geometry.to_numpy(), index=pd.Index(traced.index.to_numpy(dtype=np.int64), name=INSTANCE_KEY)
-    )
+    boundaries = trace_label_polygons(mask, np.linalg.inv(to_pixels))
 
     # 3. Counts of the assigned transcripts per cell (rows: every label of the mask) and gene.
     table = None

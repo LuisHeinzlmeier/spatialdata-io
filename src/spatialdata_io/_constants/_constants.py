@@ -453,6 +453,31 @@ class ProsegKeys(ModeEnum):
 
 
 @unique
+class BidcellKeys(ModeEnum):
+    """Keys of BIDCell's config (YAML) and output files, with BIDCell's defaults."""
+
+    # config sections and entries
+    FILES = "files"
+    DATA_DIR = "data_dir"
+    AFFINE = "affine"
+    TRANSCRIPTS = "transcripts"
+    TESTING = "testing_params"
+    EXPERIMENT_DIRS = "experiment_dirs"
+    # output files (names are configurable in BIDCell; these are its defaults)
+    TRANSCRIPTS_PROCESSED = "transcripts_processed.csv"
+    AFFINE_FILE = "affine.csv"
+    CELL_GENE_MATRICES = "cell_gene_matrices"
+    EXPRESSION = "expr_mat.csv"
+    MODEL_OUTPUTS = "model_outputs"
+    TEST_OUTPUT = "test_output"
+    # columns of the processed transcripts and the expression matrix
+    X = "x_location"
+    Y = "y_location"
+    GENE = "feature_name"
+    CELL_ID = "cell_id"
+
+
+@unique
 class LabelSegmentationKeys(ModeEnum):
     """Keys of label-image (mask) segmentation outputs, as written by the openproblems segmentation task."""
 
