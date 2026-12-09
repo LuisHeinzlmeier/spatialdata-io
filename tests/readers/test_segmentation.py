@@ -65,7 +65,7 @@ def _method_output(
 
 
 @pytest.mark.parametrize(("string_ids", "string_cells"), [(False, False), (True, False), (False, True), (True, True)])
-def test_add_segmentation_result(string_ids: bool, string_cells: bool) -> None:
+def test_add_segmentation_result(tmp_path: Path, string_ids: bool, string_cells: bool) -> None:
     sdata, transcript_ids = _instrument(string_ids)
     before = sdata.points["transcripts"].compute()
     cell_ids, boundaries, table = _method_output(transcript_ids, string_cells)
@@ -81,18 +81,22 @@ def test_add_segmentation_result(string_ids: bool, string_cells: bool) -> None:
     assert all((pd.isna(g) and pd.isna(e)) or str(g) == str(e) for g, e in zip(got, expected, strict=True))
     assert after["cell_id_m"].isna().sum() > 0
     # one nullable cell ID type for the method, shared by column, polygons and table
-    column_dtype, id_dtype = ("string", "string") if string_cells else ("UInt32", "uint32")
+    # strings: nullable in the column; plain strings ("object" with pandas < 3, "str" with pandas >= 3) elsewhere
+    column_dtype, id_dtypes = ("string", {"object", "str"}) if string_cells else ("UInt32", {"uint32"})
     assert str(after["cell_id_m"].dtype) == column_dtype
     shapes = sdata.shapes["cell_boundaries_m"]
     assert shapes.index.name == "cell_id"
-    assert str(shapes.index.dtype) == id_dtype
+    assert str(shapes.index.dtype) in id_dtypes
     obs = sdata.tables["table_m"].obs
-    assert str(obs["cell_id"].dtype) == id_dtype
+    assert str(obs["cell_id"].dtype) in id_dtypes
     assert set(obs["cell_id"]) == set(shapes.index)
     # polygons in the transcripts' coordinate system; table annotates them
     assert get_transformation(shapes) == get_transformation(sdata.points["transcripts"])
     attrs = sdata.tables["table_m"].uns["spatialdata_attrs"]
     assert attrs == {"region": "cell_boundaries_m", "region_key": "region", "instance_key": "cell_id"}
+    # the result can be written and read back
+    sdata.write(tmp_path / "out.zarr")
+    assert "cell_id_m" in read_zarr(tmp_path / "out.zarr").points["transcripts"].columns
 
 
 def test_overwrite_and_errors() -> None:

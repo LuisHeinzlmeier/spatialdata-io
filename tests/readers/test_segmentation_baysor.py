@@ -109,9 +109,11 @@ def test_add_baysor(tmp_path: Path, legacy: bool) -> None:
 
     # one cell ID type for Baysor: integers for legacy output, strings otherwise; the polygons' index is `cell_id`
     assert boundaries.index.name == "cell_id"
-    expected_dtypes = ("UInt32", "uint32") if legacy else ("string", "string")
-    assert (str(got.dtype), str(boundaries.index.dtype)) == expected_dtypes
-    assert str(table.obs["cell_id"].dtype) == expected_dtypes[1]
+    # strings: nullable in the column; plain strings ("object" with pandas < 3, "str" with pandas >= 3) elsewhere
+    column_dtype, id_dtypes = ("UInt32", {"uint32"}) if legacy else ("string", {"object", "str"})
+    assert str(got.dtype) == column_dtype
+    assert str(boundaries.index.dtype) in id_dtypes
+    assert str(table.obs["cell_id"].dtype) in id_dtypes
 
     # the result can be written
     sdata.write(tmp_path / "out.zarr")

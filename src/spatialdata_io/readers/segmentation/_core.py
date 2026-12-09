@@ -60,12 +60,13 @@ def register_segmentation_reader(method: str) -> Callable[[SegmentationReader], 
 
 def _cell_id_dtypes(
     index: pd.Index,
-) -> tuple[Literal["UInt32", "UInt64", "string"], Literal["uint32", "uint64", "string"]]:
+) -> tuple[Literal["UInt32", "UInt64", "string"], Literal["uint32", "uint64", "object"]]:
     """One cell ID type per method, taken from the polygons' index.
 
     Returns the nullable type of the transcript column (missing value = unassigned) and the matching non-nullable type
     of the polygons' index and the table's instance key, which never have missing values: ``("UInt32", "uint32")``
-    (or 64-bit) for integer IDs, ``("string", "string")`` otherwise.
+    (or 64-bit) for integer IDs, ``("string", "object")`` otherwise. Plain ``object`` strings are used in the polygons
+    and the table, because anndata cannot write pandas' nullable ``string`` arrays with pandas < 3 by default.
     """
     integer = pd.api.types.is_integer_dtype(index.dtype) or (
         len(index) > 0 and pd.api.types.is_float_dtype(index.dtype) and bool((index == np.floor(index)).all())
@@ -73,7 +74,7 @@ def _cell_id_dtypes(
     if integer:
         small = len(index) == 0 or int(index.max()) < 2**32
         return ("UInt32", "uint32") if small else ("UInt64", "uint64")
-    return "string", "string"
+    return "string", "object"
 
 
 def _as_keys(values: Any, integer_ids: bool) -> np.ndarray:
