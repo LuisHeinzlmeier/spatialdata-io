@@ -9,8 +9,7 @@ SpatialData object read from the instrument output, leaving the instrument data 
 - ``table_<method>``: the method's count matrix, annotating ``cell_boundaries_<method>``.
 
 Methods that deliver a label image (mask) instead of transcript assignments, e.g. Cellpose or StarDist, are added
-with :func:`add_segmentation_labels`, which derives the three objects from the mask and also keeps the mask itself as
-``cell_labels_<method>``.
+with :func:`add_segmentation_labels`, which derives the three objects from the mask.
 
 Cell IDs have one type per method, taken from the index of the polygons: integers (``UInt32`` in the transcript
 column, where a missing value means unassigned; ``uint32`` in the polygons' index and the table) or strings.
@@ -41,7 +40,6 @@ __all__ = ["add_segmentation", "add_segmentation_labels", "add_segmentation_resu
 CELL_ID_PREFIX = SegmentationKeys.CELL_ID_PREFIX.value
 CELL_BOUNDARIES_PREFIX = SegmentationKeys.CELL_BOUNDARIES_PREFIX.value
 TABLE_PREFIX = SegmentationKeys.TABLE_PREFIX.value
-LABELS_PREFIX = SegmentationKeys.LABELS_PREFIX.value
 GENE_KEY = SegmentationKeys.GENE_KEY.value
 POINTS_KEY = SegmentationKeys.POINTS_KEY.value
 TRANSCRIPT_ID = SegmentationKeys.TRANSCRIPT_ID.value
@@ -236,8 +234,7 @@ def add_segmentation(
 
     Returns
     -------
-    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added
-    (and ``cell_labels_<method>`` for methods that deliver a label image).
+    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added.
     """
     if method not in _READERS:
         raise ValueError(f"Unknown segmentation method `{method}`. Supported: {sorted(_READERS)}.")
@@ -299,8 +296,8 @@ def add_segmentation_labels(
 
     Adds ``cell_id_<method>`` to the transcripts, ``cell_boundaries_<method>`` (polygons traced from the mask, in the
     transcripts' coordinate system), ``table_<method>`` (counts of the assigned transcripts per cell and gene, one row
-    per label, including labels without transcripts) and the label image itself as ``cell_labels_<method>``, all via
-    :func:`add_segmentation_result`.
+    per label, including labels without transcripts), all via :func:`add_segmentation_result`. The label image itself
+    is not stored; it stays in the method's output.
 
     Parameters
     ----------
@@ -324,9 +321,6 @@ def add_segmentation_labels(
     -------
     The same SpatialData object, with the method's results added.
     """
-    labels_key = f"{LABELS_PREFIX}{method}"
-    if labels_key in sdata.labels and not overwrite:
-        raise ValueError(f"['{labels_key}'] already exist in `sdata`; use `overwrite=True` to replace them.")
     full = labels["scale0"].image if isinstance(labels, DataTree) else labels
     if full.ndim != 2:
         raise ValueError(f"Expected a 2D label image, got dimensions {full.dims}.")
@@ -392,5 +386,4 @@ def add_segmentation_labels(
         transcript_id_key=transcript_id_key,
         overwrite=overwrite,
     )
-    sdata.labels[labels_key] = labels
     return sdata
