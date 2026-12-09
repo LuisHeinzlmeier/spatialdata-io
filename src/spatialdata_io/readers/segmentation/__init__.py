@@ -1,6 +1,6 @@
 """Segmentation readers: add the results of segmentation methods to an existing SpatialData object."""
 
-from spatialdata_io.readers.segmentation import proseg  # registers the Proseg reader
+from spatialdata_io.readers.segmentation import baysor, proseg  # registers the Baysor and Proseg readers
 from spatialdata_io.readers.segmentation._core import (
     add_segmentation,
     add_segmentation_result,

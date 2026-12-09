@@ -449,3 +449,26 @@ class ProsegKeys(ModeEnum):
     TRANSCRIPT_ID = "transcript_id"
     ASSIGNMENT = "assignment"
     CELL = "cell"
+
+
+@unique
+class BaysorKeys(ModeEnum):
+    """Keys of the output of *Baysor* (``baysor run -o <dir>/``)."""
+
+    # files; Baysor names them after the molecule CSV (``-o <dir>/<name>.csv``), ``segmentation`` by default
+    DEFAULT_PREFIX = "segmentation"
+    MOLECULES_SUFFIX = ".csv"
+    POLYGONS_SUFFIX = "_polygons_2d.json"
+    POLYGONS_SUFFIX_LEGACY = "_polygons.json"
+    COUNTS_SUFFIX = "_counts.loom"
+    COUNTS_SUFFIX_LEGACY = "_counts.tsv"
+    # columns of the molecule CSV; the transcript IDs are a column of Baysor's input, copied to its output
+    TRANSCRIPT_ID = "transcript_id"
+    CELL = "cell"
+    IS_NOISE = "is_noise"
+    # loom count matrix (genes x cells)
+    LOOM_MATRIX = "matrix"
+    LOOM_GENES = "row_attrs/Name"
+    LOOM_CELL_ATTRS = "col_attrs"
+    LOOM_CELLS = "Name"
+    LOOM_CELL_INDEX = "CellID"
