@@ -3,7 +3,7 @@ from spatialdata_io.converters.legacy_anndata import (
     to_legacy_anndata,
 )
 from spatialdata_io.readers.iss import iss
-from spatialdata_io.readers.segmentation import add_segmentation, add_segmentation_result
+from spatialdata_io.readers.segmentation import add_segmentation, add_segmentation_labels, add_segmentation_result
 
 _readers_technologies = [
     "iss",
@@ -13,6 +13,7 @@ _readers_file_types: list[str] = [
 ]
 _segmentation = [
     "add_segmentation",
+    "add_segmentation_labels",
     "add_segmentation_result",
 ]
 _converters = [

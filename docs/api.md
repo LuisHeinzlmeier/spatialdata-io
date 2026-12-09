@@ -55,6 +55,7 @@ Add the results of segmentation methods (e.g. Proseg) to a SpatialData object re
    :toctree: generated
 
    experimental.add_segmentation
+   experimental.add_segmentation_labels
    experimental.add_segmentation_result
 ```
 

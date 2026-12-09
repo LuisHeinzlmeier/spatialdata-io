@@ -429,9 +429,11 @@ class SegmentationKeys(ModeEnum):
     CELL_ID_PREFIX = "cell_id_"
     CELL_BOUNDARIES_PREFIX = "cell_boundaries_"
     TABLE_PREFIX = "table_"
+    LABELS_PREFIX = "cell_labels_"
     # defaults of the instrument SpatialData object
     POINTS_KEY = "transcripts"
     TRANSCRIPT_ID = "transcript_id"
+    GENE_KEY = "feature_name"
     # table annotation
     REGION_KEY = "region"
     INSTANCE_KEY = "cell_id"
@@ -449,6 +451,13 @@ class ProsegKeys(ModeEnum):
     TRANSCRIPT_ID = "transcript_id"
     ASSIGNMENT = "assignment"
     CELL = "cell"
+
+
+@unique
+class LabelSegmentationKeys(ModeEnum):
+    """Keys of label-image (mask) segmentation outputs, as written by the openproblems segmentation task."""
+
+    LABELS = "segmentation"
 
 
 @unique

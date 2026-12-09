@@ -8,6 +8,10 @@ SpatialData object read from the instrument output, leaving the instrument data 
 - ``cell_boundaries_<method>``: the method's cell polygons, in the transcripts' coordinate system,
 - ``table_<method>``: the method's count matrix, annotating ``cell_boundaries_<method>``.
 
+Methods that deliver a label image (mask) instead of transcript assignments, e.g. Cellpose or StarDist, are added
+with :func:`add_segmentation_labels`, which derives the three objects from the mask and also keeps the mask itself as
+``cell_labels_<method>``.
+
 Cell IDs have one type per method, taken from the index of the polygons: integers (``UInt32`` in the transcript
 column, where a missing value means unassigned; ``uint32`` in the polygons' index and the table) or strings.
 """
@@ -16,33 +20,36 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
-from spatialdata import SpatialData
+from anndata import AnnData
+from geopandas import GeoDataFrame
+from scipy.sparse import coo_matrix
+from spatialdata import SpatialData, to_polygons
 from spatialdata._logging import logger
-from spatialdata.models import ShapesModel, TableModel
-from spatialdata.transformations import get_transformation, set_transformation
+from spatialdata.models import Labels2DModel, ShapesModel, TableModel
+from spatialdata.transformations import BaseTransformation, get_transformation, set_transformation
+from xarray import DataArray, DataTree
 
 from spatialdata_io._constants._constants import SegmentationKeys
 
-if TYPE_CHECKING:
-    from anndata import AnnData
-    from geopandas import GeoDataFrame
-
-__all__ = ["add_segmentation", "add_segmentation_result", "register_segmentation_reader"]
+__all__ = ["add_segmentation", "add_segmentation_labels", "add_segmentation_result", "register_segmentation_reader"]
 
 # plain strings (not enum members), so they can be written to zarr as table metadata
 CELL_ID_PREFIX = SegmentationKeys.CELL_ID_PREFIX.value
 CELL_BOUNDARIES_PREFIX = SegmentationKeys.CELL_BOUNDARIES_PREFIX.value
 TABLE_PREFIX = SegmentationKeys.TABLE_PREFIX.value
+LABELS_PREFIX = SegmentationKeys.LABELS_PREFIX.value
+GENE_KEY = SegmentationKeys.GENE_KEY.value
 POINTS_KEY = SegmentationKeys.POINTS_KEY.value
 TRANSCRIPT_ID = SegmentationKeys.TRANSCRIPT_ID.value
 REGION_KEY = SegmentationKeys.REGION_KEY.value
 INSTANCE_KEY = SegmentationKeys.INSTANCE_KEY.value
 
-SegmentationReader = Callable[..., tuple["pd.Series[Any]", "GeoDataFrame", "AnnData | None"]]
+# a reader returns either (cell IDs by transcript ID, polygons, table) or a label image (mask)
+SegmentationReader = Callable[..., "tuple[pd.Series[Any], GeoDataFrame, AnnData | None] | DataArray | DataTree"]
 _READERS: dict[str, SegmentationReader] = {}
 
 
@@ -229,11 +236,17 @@ def add_segmentation(
 
     Returns
     -------
-    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added.
+    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added
+    (and ``cell_labels_<method>`` for methods that deliver a label image).
     """
     if method not in _READERS:
         raise ValueError(f"Unknown segmentation method `{method}`. Supported: {sorted(_READERS)}.")
-    cell_ids, boundaries, table = _READERS[method](path)
+    result = _READERS[method](path)
+    if isinstance(result, DataArray | DataTree):
+        return add_segmentation_labels(
+            sdata, method, result, points_key=points_key, transcript_id_key=transcript_id_key, overwrite=overwrite
+        )
+    cell_ids, boundaries, table = result
     return add_segmentation_result(
         sdata,
         method,
@@ -244,3 +257,140 @@ def add_segmentation(
         transcript_id_key=transcript_id_key,
         overwrite=overwrite,
     )
+
+
+def _affine_2d(element: Any, coordinate_system: str) -> np.ndarray:
+    """3x3 affine matrix (x, y) of an element's transformation to ``coordinate_system``."""
+    transformation = get_transformation(element, to_coordinate_system=coordinate_system)
+    assert isinstance(transformation, BaseTransformation)
+    return np.asarray(transformation.to_affine_matrix(input_axes=("x", "y"), output_axes=("x", "y")), dtype=float)
+
+
+def _shared_coordinate_system(points: Any, labels: DataArray) -> str:
+    points_all = get_transformation(points, get_all=True)
+    labels_all = get_transformation(labels, get_all=True)
+    assert isinstance(points_all, dict) and isinstance(labels_all, dict)
+    points_systems, labels_systems = set(points_all), set(labels_all)
+    shared = points_systems & labels_systems
+    if not shared:
+        raise ValueError(
+            f"The transcripts ({sorted(points_systems)}) and the label image ({sorted(labels_systems)}) share no "
+            "coordinate system, so transcripts cannot be placed in the mask."
+        )
+    return "global" if "global" in shared else sorted(shared)[0]
+
+
+def add_segmentation_labels(
+    sdata: SpatialData,
+    method: str,
+    labels: DataArray | DataTree,
+    points_key: str = POINTS_KEY,
+    transcript_id_key: str = TRANSCRIPT_ID,
+    gene_key: str | None = GENE_KEY,
+    overwrite: bool = False,
+) -> SpatialData:
+    """Add a label-image segmentation (e.g. Cellpose, StarDist) to ``sdata``.
+
+    A label image gives a cell ID per pixel (``0`` = background) but no transcript assignments, so transcripts are
+    assigned by position: each transcript gets the label of the pixel it lies in. Pixel ``(row, col)`` covers
+    ``[col, col + 1) x [row, row + 1)`` in the label image's intrinsic coordinates (pixel corners on whole numbers,
+    as in the openproblems segmentation task, which assigns transcripts by the floor of their coordinates).
+    Transcripts on background or outside the label image stay unassigned.
+
+    Adds ``cell_id_<method>`` to the transcripts, ``cell_boundaries_<method>`` (polygons traced from the mask, in the
+    transcripts' coordinate system), ``table_<method>`` (counts of the assigned transcripts per cell and gene, one row
+    per label, including labels without transcripts) and the label image itself as ``cell_labels_<method>``, all via
+    :func:`add_segmentation_result`.
+
+    Parameters
+    ----------
+    sdata
+        SpatialData object read from the instrument output.
+    method
+        Segmentation method, e.g. ``"cellpose"``.
+    labels
+        2D label image, parsed with :class:`spatialdata.models.Labels2DModel`, with a transformation to a coordinate
+        system shared with the transcripts. For a multiscale image, the full-resolution scale is used.
+    points_key
+        Name of the transcripts element in ``sdata``.
+    transcript_id_key
+        Column of the transcripts with the transcript IDs.
+    gene_key
+        Column of the transcripts with the gene names, used for the count table; ``None`` adds no table.
+    overwrite
+        Whether to replace elements of the same method that are already in ``sdata``.
+
+    Returns
+    -------
+    The same SpatialData object, with the method's results added.
+    """
+    labels_key = f"{LABELS_PREFIX}{method}"
+    if labels_key in sdata.labels and not overwrite:
+        raise ValueError(f"['{labels_key}'] already exist in `sdata`; use `overwrite=True` to replace them.")
+    full = labels["scale0"].image if isinstance(labels, DataTree) else labels
+    if full.ndim != 2:
+        raise ValueError(f"Expected a 2D label image, got dimensions {full.dims}.")
+    points = sdata.points[points_key]
+    for column in [transcript_id_key] + ([gene_key] if gene_key else []):
+        if column not in points.columns:
+            raise ValueError(f"`sdata.points['{points_key}']` has no `{column}` column.")
+
+    # transcripts' intrinsic coordinates -> label image pixels
+    system = _shared_coordinate_system(points, full)
+    to_pixels = np.linalg.inv(_affine_2d(full, system)) @ _affine_2d(points, system)
+
+    # 1. Label under each transcript; background and transcripts outside the image stay unassigned.
+    mask = np.asarray(full.data)
+    columns = [transcript_id_key, "x", "y"] + ([gene_key] if gene_key else [])
+    tx = points[columns].compute()
+    xy = np.column_stack([tx["x"].to_numpy(dtype=float), tx["y"].to_numpy(dtype=float), np.ones(len(tx))])
+    pixel = xy @ to_pixels.T
+    col, row = np.floor(pixel[:, 0]).astype(np.int64), np.floor(pixel[:, 1]).astype(np.int64)
+    inside = (col >= 0) & (col < mask.shape[1]) & (row >= 0) & (row < mask.shape[0])
+    label = np.zeros(len(tx), dtype=np.int64)
+    label[inside] = mask[row[inside], col[inside]]
+    cell_ids = pd.Series(
+        pd.array(label, dtype="Int64"), index=pd.Index(tx[transcript_id_key].to_numpy(), name=transcript_id_key)
+    ).mask(label == 0)
+
+    # 2. Polygons traced from the mask. spatialdata's `to_polygons` puts pixel centres on whole numbers; shifting by
+    # half a pixel puts pixel corners on whole numbers, as in the transcript lookup above. The polygons are then
+    # moved into the transcripts' intrinsic coordinates, which `add_segmentation_result` expects.
+    traced = to_polygons(Labels2DModel.parse(DataArray(mask, dims=("y", "x"))))
+    to_points = np.linalg.inv(to_pixels)
+    a, b, xoff = to_points[0]
+    d, e, yoff = to_points[1]
+    geometry = traced.geometry.translate(0.5, 0.5).affine_transform([a, b, d, e, xoff, yoff])
+    boundaries = GeoDataFrame(
+        geometry=geometry.to_numpy(), index=pd.Index(traced.index.to_numpy(dtype=np.int64), name=INSTANCE_KEY)
+    )
+
+    # 3. Counts of the assigned transcripts per cell (rows: every label of the mask) and gene.
+    table = None
+    if gene_key:
+        cells = boundaries.index.to_numpy()
+        genes = pd.Categorical(tx[gene_key])
+        assigned = label > 0
+        row_of = pd.Index(cells).get_indexer(label[assigned])
+        counts = coo_matrix(
+            (np.ones(int(assigned.sum()), dtype=np.uint32), (row_of, np.asarray(genes.codes)[assigned])),
+            shape=(len(cells), len(genes.categories)),
+        ).tocsr()
+        table = AnnData(
+            X=counts,
+            obs=pd.DataFrame(index=pd.Index(cells.astype(str))),
+            var=pd.DataFrame(index=pd.Index(genes.categories.astype(str))),
+        )
+
+    add_segmentation_result(
+        sdata,
+        method,
+        cell_ids,
+        boundaries,
+        table,
+        points_key=points_key,
+        transcript_id_key=transcript_id_key,
+        overwrite=overwrite,
+    )
+    sdata.labels[labels_key] = labels
+    return sdata
