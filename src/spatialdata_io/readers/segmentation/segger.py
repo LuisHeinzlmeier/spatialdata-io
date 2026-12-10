@@ -200,6 +200,7 @@ def read_segger(
         SeggerKeys.SIMILARITY.value,
         SeggerKeys.SIMILARITY_THRESHOLD.value,
         SeggerKeys.CONVERGED.value,
+        *((SeggerKeys.FEATURE_NAME.value,) if index_name == SeggerKeys.ROW_INDEX.value else ()),
     ):
         if optional_col in schema_names:
             columns.append(optional_col)
@@ -211,6 +212,10 @@ def read_segger(
     keys = molecules[key_col]
     if index_name == SeggerKeys.ROW_INDEX.value:
         cell_ids.index = pd.Index(keys.to_numpy(dtype="int64"), name=index_name)
+        if SeggerKeys.FEATURE_NAME.value in molecules:
+            cell_ids.attrs[SeggerKeys.FEATURE_NAME.value] = (
+                molecules[SeggerKeys.FEATURE_NAME.value].astype(str).to_numpy()
+            )
     else:
         if not pd.api.types.is_integer_dtype(keys.dtype):
             keys = keys.astype(str)

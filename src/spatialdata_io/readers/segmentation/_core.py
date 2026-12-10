@@ -104,14 +104,30 @@ def _resolve_row_index(
     if not cell_ids.index.is_unique:
         raise ValueError("`cell_ids` contains duplicated transcript row indices.")
     row_idx = cell_ids.index.to_numpy(dtype="int64")
-    tx_ids = points[transcript_id_key].compute().to_numpy()
+    expected_genes = cell_ids.attrs.get(GENE_KEY)
+    gene_col = (points.attrs.get("spatialdata_attrs") or {}).get("feature_key") or GENE_KEY
+    has_genes = expected_genes is not None and gene_col in points.columns
+    pts_df = points[[transcript_id_key, gene_col] if has_genes else [transcript_id_key]].compute()
+    tx_ids = pts_df[transcript_id_key].to_numpy()
     if len(row_idx) > 0 and (int(row_idx.min()) < 0 or int(row_idx.max()) >= len(tx_ids)):
         bad = int(row_idx.min()) if int(row_idx.min()) < 0 else int(row_idx.max())
         raise ValueError(
             f"`cell_ids` row index `{bad}` is out of bounds for `sdata.points['{points_key}']` "
             f"({len(tx_ids)} transcripts); `sdata` must hold the unmodified instrument transcripts."
         )
+    if len(row_idx) > 0 and has_genes:
+        got_genes = pts_df[gene_col].iloc[row_idx].astype(str).to_numpy(dtype=object)
+        exp_genes = np.asarray(expected_genes, dtype=str).astype(object)
+        mismatch = got_genes != exp_genes
+        if bool(mismatch.any()):
+            first = int(np.flatnonzero(mismatch)[0])
+            raise ValueError(
+                f"Gene mismatch at `{ROW_INDEX}={int(row_idx[first])}` (`sdata.points['{points_key}']` has "
+                f"`{got_genes[first]}`, segmentation has `{exp_genes[first]}`); "
+                "`sdata` must hold the unmodified instrument transcripts in their original row order."
+            )
     resolved = cell_ids.copy()
+    resolved.attrs.pop(GENE_KEY, None)
     resolved.index = pd.Index(tx_ids[row_idx], name=transcript_id_key)
     return resolved
 

@@ -216,6 +216,25 @@ def test_add_segger_row_index_out_of_bounds(tmp_path: Path) -> None:
         add_segmentation(sdata, "segger", out)
 
 
+def test_add_segger_row_index_gene_mismatch(tmp_path: Path) -> None:
+    import dask.dataframe as dd
+    from spatialdata.models import PointsModel
+
+    sdata = _read_xenium()
+    out = tmp_path / "segger"
+    _write_segger(sdata, out, legacy=False)
+
+    # Reordering sdata.points["transcripts"] (same length, different row order) is caught by the feature_name check
+    tx = sdata["transcripts"].compute().iloc[::-1].reset_index(drop=True)
+    sdata.points["transcripts"] = PointsModel.parse(
+        dd.from_pandas(tx, npartitions=2),
+        feature_key="feature_name",
+        transformations=get_transformation(sdata["transcripts"], get_all=True),
+    )
+    with pytest.raises(ValueError, match="Gene mismatch"):
+        add_segmentation(sdata, "segger", out)
+
+
 def test_add_segger_cell_without_polygon(tmp_path: Path) -> None:
     sdata = _read_xenium()
     out = tmp_path / "segger"

@@ -525,6 +525,7 @@ class SeggerKeys(ModeEnum):
     # columns of the transcript parquet
     TRANSCRIPT_ID = "transcript_id"
     ROW_INDEX = "row_index"
+    FEATURE_NAME = "feature_name"
     SEGGER_CELL_ID = "segger_cell_id"
     FILTERED = "filtered"
     BOUND_LEGACY = "bound"
