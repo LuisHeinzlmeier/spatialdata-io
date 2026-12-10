@@ -114,6 +114,17 @@ def test_add_segmentation_labels(tmp_path: Path) -> None:
     assert "cell_id_m" in back.points["transcripts"].columns
 
 
+def test_keep_labels_stores_the_mask() -> None:
+    # optional element of RFC 6: the mask itself, only on request
+    mask = _mask()
+    sdata, _ = _instrument()
+    add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True)
+    assert (np.asarray(sdata.labels["cell_labels_m"].data) == mask).all()
+    with pytest.raises(ValueError, match="already exist"):
+        add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True)
+    add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True, overwrite=True)
+
+
 def test_add_segmentation_labels_overwrite_and_errors() -> None:
     sdata, _ = _instrument()
     add_segmentation_labels(sdata, "m", _labels(_mask()))

@@ -40,6 +40,7 @@ __all__ = ["add_segmentation", "add_segmentation_labels", "add_segmentation_resu
 CELL_ID_PREFIX = SegmentationKeys.CELL_ID_PREFIX.value
 CELL_BOUNDARIES_PREFIX = SegmentationKeys.CELL_BOUNDARIES_PREFIX.value
 TABLE_PREFIX = SegmentationKeys.TABLE_PREFIX.value
+LABELS_PREFIX = SegmentationKeys.LABELS_PREFIX.value
 GENE_KEY = SegmentationKeys.GENE_KEY.value
 POINTS_KEY = SegmentationKeys.POINTS_KEY.value
 TRANSCRIPT_ID = SegmentationKeys.TRANSCRIPT_ID.value
@@ -302,6 +303,7 @@ def add_segmentation_labels(
     points_key: str = POINTS_KEY,
     transcript_id_key: str = TRANSCRIPT_ID,
     gene_key: str | None = GENE_KEY,
+    keep_labels: bool = False,
     overwrite: bool = False,
 ) -> SpatialData:
     """Add a label-image segmentation (e.g. Cellpose, StarDist) to ``sdata``.
@@ -315,7 +317,7 @@ def add_segmentation_labels(
     Adds ``cell_id_<method>`` to the transcripts, ``cell_boundaries_<method>`` (polygons traced from the mask, in the
     transcripts' coordinate system), ``table_<method>`` (counts of the assigned transcripts per cell and gene, one row
     per label, including labels without transcripts), all via :func:`add_segmentation_result`. The label image itself
-    is not stored; it stays in the method's output.
+    is stored only with ``keep_labels=True``, as ``cell_labels_<method>`` (optional element of RFC 6).
 
     Parameters
     ----------
@@ -332,6 +334,8 @@ def add_segmentation_labels(
         Column of the transcripts with the transcript IDs.
     gene_key
         Column of the transcripts with the gene names, used for the count table; ``None`` adds no table.
+    keep_labels
+        Whether to also store the label image as ``cell_labels_<method>``, e.g. for pixel-level metrics.
     overwrite
         Whether to replace elements of the same method that are already in ``sdata``.
 
@@ -339,6 +343,9 @@ def add_segmentation_labels(
     -------
     The same SpatialData object, with the method's results added.
     """
+    labels_key = f"{LABELS_PREFIX}{method}"
+    if keep_labels and labels_key in sdata.labels and not overwrite:
+        raise ValueError(f"['{labels_key}'] already exist in `sdata`; use `overwrite=True` to replace them.")
     full = labels["scale0"].image if isinstance(labels, DataTree) else labels
     if full.ndim != 2:
         raise ValueError(f"Expected a 2D label image, got dimensions {full.dims}.")
@@ -397,4 +404,6 @@ def add_segmentation_labels(
         transcript_id_key=transcript_id_key,
         overwrite=overwrite,
     )
+    if keep_labels:
+        sdata.labels[labels_key] = labels
     return sdata

@@ -25,12 +25,12 @@ from anndata import AnnData
 from geopandas import GeoDataFrame
 from scipy.sparse import csr_matrix
 
-from spatialdata_io._constants._constants import BidcellKeys
+from spatialdata_io._constants._constants import BidcellKeys, SegmentationKeys
 from spatialdata_io.readers.segmentation._core import register_segmentation_reader, trace_label_polygons
 
 __all__ = ["read_bidcell"]
 
-TRANSCRIPT_ID = "transcript_id"
+TRANSCRIPT_ID = SegmentationKeys.TRANSCRIPT_ID.value
 
 
 def _natural_key(name: str) -> list[Any]:

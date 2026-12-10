@@ -429,6 +429,7 @@ class SegmentationKeys(ModeEnum):
     CELL_ID_PREFIX = "cell_id_"
     CELL_BOUNDARIES_PREFIX = "cell_boundaries_"
     TABLE_PREFIX = "table_"
+    LABELS_PREFIX = "cell_labels_"  # optional, RFC 6
     # defaults of the instrument SpatialData object
     POINTS_KEY = "transcripts"
     TRANSCRIPT_ID = "transcript_id"
