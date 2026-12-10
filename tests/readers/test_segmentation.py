@@ -127,6 +127,35 @@ def test_table_cell_without_polygon_is_kept_not_misattached() -> None:
     assert 7 not in set(sdata.shapes["cell_boundaries_m"].index)
 
 
+def test_polygon_without_table_row_is_kept_and_reported() -> None:
+    from unittest import mock
+
+    from spatialdata_io.readers.segmentation import _core
+
+    sdata, transcript_ids = _instrument()
+    cell_ids, boundaries, table = _method_output(transcript_ids)
+    table = table[
+        table.obs_names != "7"
+    ].copy()  # cell 7 has a polygon but no table row (e.g. Segger, < 10 transcripts)
+    with mock.patch.object(_core.logger, "warning") as warn:
+        add_segmentation_result(sdata, "m", cell_ids, boundaries, table)
+    messages = [str(c.args[0]) for c in warn.call_args_list]
+    assert any("1 of 20 polygons in `cell_boundaries_m` have no row" in m for m in messages), messages
+    assert 7 in set(sdata.shapes["cell_boundaries_m"].index)
+    assert 7 not in set(sdata.tables["table_m"].obs["cell_id"])
+
+
+def test_no_warning_when_polygons_and_table_match() -> None:
+    from unittest import mock
+
+    from spatialdata_io.readers.segmentation import _core
+
+    sdata, transcript_ids = _instrument()
+    with mock.patch.object(_core.logger, "warning") as warn:
+        add_segmentation_result(sdata, "m", *_method_output(transcript_ids))
+    assert not any("polygons in" in str(c.args[0]) for c in warn.call_args_list)
+
+
 def test_proseg_reader(tmp_path: Path) -> None:
     sdata, transcript_ids = _instrument()
     rng = np.random.default_rng(2)

@@ -230,7 +230,7 @@ def add_segmentation_result(
     sdata.shapes[boundaries_key] = polygons
 
     # 3. Count table, annotating the polygons. Each row keeps its own cell ID (no positional matching), so cells
-    # without a polygon are kept as delivered and reported.
+    # without a polygon, and polygons without a table row, are kept as delivered and reported.
     if table is not None:
         table = table.copy()
         table.uns.pop("spatialdata_attrs", None)
@@ -242,6 +242,12 @@ def add_segmentation_result(
             logger.warning(
                 f"{int(without_polygon.sum())} of {table.n_obs} cells in the `{method}` table have no polygon in "
                 f"`{boundaries_key}`; they are kept as delivered."
+            )
+        without_row = ~boundary_ids.isin(table_ids)
+        if without_row.any():
+            logger.warning(
+                f"{int(without_row.sum())} of {len(boundary_ids)} polygons in `{boundaries_key}` have no row in the "
+                f"`{method}` table (e.g. cells the method left out of its count table); they are kept as delivered."
             )
         sdata.tables[table_key] = TableModel.parse(
             table,
