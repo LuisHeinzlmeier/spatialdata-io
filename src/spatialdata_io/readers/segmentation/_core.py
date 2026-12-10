@@ -9,8 +9,7 @@ SpatialData object read from the instrument output, leaving the instrument data 
 - ``table_<method>``: the method's count matrix, annotating ``cell_boundaries_<method>``.
 
 Methods that deliver a label image (mask) instead of transcript assignments, e.g. Cellpose or StarDist, are added
-with :func:`add_segmentation_labels`, which derives the three objects from the mask and also keeps the mask itself as
-``cell_labels_<method>``.
+with :func:`add_segmentation_labels`, which derives the three objects from the mask.
 
 Cell IDs have one type per method, taken from the index of the polygons: integers (``UInt32`` in the transcript
 column, where a missing value means unassigned; ``uint32`` in the polygons' index and the table) or strings.
@@ -264,8 +263,7 @@ def add_segmentation(
 
     Returns
     -------
-    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added
-    (and ``cell_labels_<method>`` for methods that deliver a label image).
+    The same SpatialData object, with ``cell_id_<method>``, ``cell_boundaries_<method>`` and ``table_<method>`` added.
     """
     if method not in _READERS:
         raise ValueError(f"Unknown segmentation method `{method}`. Supported: {sorted(_READERS)}.")
@@ -308,6 +306,24 @@ def _shared_coordinate_system(points: Any, labels: DataArray) -> str:
     return "global" if "global" in shared else sorted(shared)[0]
 
 
+def trace_label_polygons(mask: np.ndarray, to_points: np.ndarray | None = None) -> GeoDataFrame:
+    """Polygons of the labels of a 2D mask, indexed by label (``cell_id``), without the background (``0``).
+
+    Pixel ``(row, col)`` covers ``[col, col + 1) x [row, row + 1)``: spatialdata's `to_polygons` puts pixel centres on
+    whole numbers, so its polygons are shifted by half a pixel. ``to_points`` is an optional 3x3 affine matrix that
+    maps these pixel coordinates to the transcripts' intrinsic coordinates.
+    """
+    traced = to_polygons(Labels2DModel.parse(DataArray(np.asarray(mask), dims=("y", "x"))))
+    geometry = traced.geometry.translate(0.5, 0.5)
+    if to_points is not None:
+        a, b, xoff = to_points[0]
+        d, e, yoff = to_points[1]
+        geometry = geometry.affine_transform([a, b, d, e, xoff, yoff])
+    return GeoDataFrame(
+        geometry=geometry.to_numpy(), index=pd.Index(traced.index.to_numpy(dtype=np.int64), name=INSTANCE_KEY)
+    )
+
+
 def add_segmentation_labels(
     sdata: SpatialData,
     method: str,
@@ -315,6 +331,7 @@ def add_segmentation_labels(
     points_key: str = POINTS_KEY,
     transcript_id_key: str = TRANSCRIPT_ID,
     gene_key: str | None = GENE_KEY,
+    keep_labels: bool = False,
     overwrite: bool = False,
 ) -> SpatialData:
     """Add a label-image segmentation (e.g. Cellpose, StarDist) to ``sdata``.
@@ -327,8 +344,8 @@ def add_segmentation_labels(
 
     Adds ``cell_id_<method>`` to the transcripts, ``cell_boundaries_<method>`` (polygons traced from the mask, in the
     transcripts' coordinate system), ``table_<method>`` (counts of the assigned transcripts per cell and gene, one row
-    per label, including labels without transcripts) and the label image itself as ``cell_labels_<method>``, all via
-    :func:`add_segmentation_result`.
+    per label, including labels without transcripts), all via :func:`add_segmentation_result`. The label image itself
+    is stored only with ``keep_labels=True``, as ``cell_labels_<method>`` (optional element of RFC 6).
 
     Parameters
     ----------
@@ -345,6 +362,8 @@ def add_segmentation_labels(
         Column of the transcripts with the transcript IDs.
     gene_key
         Column of the transcripts with the gene names, used for the count table; ``None`` adds no table.
+    keep_labels
+        Whether to also store the label image as ``cell_labels_<method>``, e.g. for pixel-level metrics.
     overwrite
         Whether to replace elements of the same method that are already in ``sdata``.
 
@@ -353,7 +372,7 @@ def add_segmentation_labels(
     The same SpatialData object, with the method's results added.
     """
     labels_key = f"{LABELS_PREFIX}{method}"
-    if labels_key in sdata.labels and not overwrite:
+    if keep_labels and labels_key in sdata.labels and not overwrite:
         raise ValueError(f"['{labels_key}'] already exist in `sdata`; use `overwrite=True` to replace them.")
     full = labels["scale0"].image if isinstance(labels, DataTree) else labels
     if full.ndim != 2:
@@ -384,14 +403,7 @@ def add_segmentation_labels(
     # 2. Polygons traced from the mask. spatialdata's `to_polygons` puts pixel centres on whole numbers; shifting by
     # half a pixel puts pixel corners on whole numbers, as in the transcript lookup above. The polygons are then
     # moved into the transcripts' intrinsic coordinates, which `add_segmentation_result` expects.
-    traced = to_polygons(Labels2DModel.parse(DataArray(mask, dims=("y", "x"))))
-    to_points = np.linalg.inv(to_pixels)
-    a, b, xoff = to_points[0]
-    d, e, yoff = to_points[1]
-    geometry = traced.geometry.translate(0.5, 0.5).affine_transform([a, b, d, e, xoff, yoff])
-    boundaries = GeoDataFrame(
-        geometry=geometry.to_numpy(), index=pd.Index(traced.index.to_numpy(dtype=np.int64), name=INSTANCE_KEY)
-    )
+    boundaries = trace_label_polygons(mask, np.linalg.inv(to_pixels))
 
     # 3. Counts of the assigned transcripts per cell (rows: every label of the mask) and gene.
     table = None
@@ -420,5 +432,6 @@ def add_segmentation_labels(
         transcript_id_key=transcript_id_key,
         overwrite=overwrite,
     )
-    sdata.labels[labels_key] = labels
+    if keep_labels:
+        sdata.labels[labels_key] = labels
     return sdata

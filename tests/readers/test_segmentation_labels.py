@@ -106,13 +106,23 @@ def test_add_segmentation_labels(tmp_path: Path) -> None:
     assert counts[7] == 0
     assert table.uns["spatialdata_attrs"]["region"] == "cell_boundaries_m"
 
-    # the mask is kept as delivered
-    assert (np.asarray(sdata.labels["cell_labels_m"].data) == mask).all()
+    # only the three elements of the plan are added; the mask itself is not stored
+    assert not sdata.labels
 
     sdata.write(tmp_path / "out.zarr")
     back = read_zarr(tmp_path / "out.zarr")
     assert "cell_id_m" in back.points["transcripts"].columns
-    assert "cell_labels_m" in back.labels
+
+
+def test_keep_labels_stores_the_mask() -> None:
+    # optional element of RFC 6: the mask itself, only on request
+    mask = _mask()
+    sdata, _ = _instrument()
+    add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True)
+    assert (np.asarray(sdata.labels["cell_labels_m"].data) == mask).all()
+    with pytest.raises(ValueError, match="already exist"):
+        add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True)
+    add_segmentation_labels(sdata, "m", _labels(mask), keep_labels=True, overwrite=True)
 
 
 def test_add_segmentation_labels_overwrite_and_errors() -> None:
@@ -146,7 +156,7 @@ def test_label_reader_openproblems_format(tmp_path: Path, method: str) -> None:
     expected = _expected_labels(tx, mask)
     assert (got.fillna(0).to_numpy(dtype=int) == expected).all()
     assert {f"cell_boundaries_{method}"} <= set(sdata.shapes)
-    assert f"cell_labels_{method}" in sdata.labels
+    assert not sdata.labels
 
 
 def test_identity_transformations() -> None:

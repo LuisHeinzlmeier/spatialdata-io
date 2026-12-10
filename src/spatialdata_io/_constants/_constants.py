@@ -429,7 +429,7 @@ class SegmentationKeys(ModeEnum):
     CELL_ID_PREFIX = "cell_id_"
     CELL_BOUNDARIES_PREFIX = "cell_boundaries_"
     TABLE_PREFIX = "table_"
-    LABELS_PREFIX = "cell_labels_"
+    LABELS_PREFIX = "cell_labels_"  # optional, RFC 6
     # defaults of the instrument SpatialData object
     POINTS_KEY = "transcripts"
     TRANSCRIPT_ID = "transcript_id"
@@ -452,6 +452,31 @@ class ProsegKeys(ModeEnum):
     TRANSCRIPT_ID = "transcript_id"
     ASSIGNMENT = "assignment"
     CELL = "cell"
+
+
+@unique
+class BidcellKeys(ModeEnum):
+    """Keys of BIDCell's config (YAML) and output files, with BIDCell's defaults."""
+
+    # config sections and entries
+    FILES = "files"
+    DATA_DIR = "data_dir"
+    AFFINE = "affine"
+    TRANSCRIPTS = "transcripts"
+    TESTING = "testing_params"
+    EXPERIMENT_DIRS = "experiment_dirs"
+    # output files (names are configurable in BIDCell; these are its defaults)
+    TRANSCRIPTS_PROCESSED = "transcripts_processed.csv"
+    AFFINE_FILE = "affine.csv"
+    CELL_GENE_MATRICES = "cell_gene_matrices"
+    EXPRESSION = "expr_mat.csv"
+    MODEL_OUTPUTS = "model_outputs"
+    TEST_OUTPUT = "test_output"
+    # columns of the processed transcripts and the expression matrix
+    X = "x_location"
+    Y = "y_location"
+    GENE = "feature_name"
+    CELL_ID = "cell_id"
 
 
 @unique
