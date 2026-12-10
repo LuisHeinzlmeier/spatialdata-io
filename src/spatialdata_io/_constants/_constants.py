@@ -419,3 +419,118 @@ class VisiumHDKeys(ModeEnum):
     # Cell Segmentation keys
     CELL_SEG_KEY_HD = "cell_segmentations"
     NUCLEUS_SEG_KEY_HD = "nucleus_segmentations"
+
+
+@unique
+class SegmentationKeys(ModeEnum):
+    """Keys of the elements that segmentation readers add to a SpatialData object."""
+
+    # prefixes of the added elements; the method name is appended, e.g. ``cell_id_proseg``
+    CELL_ID_PREFIX = "cell_id_"
+    CELL_BOUNDARIES_PREFIX = "cell_boundaries_"
+    TABLE_PREFIX = "table_"
+    LABELS_PREFIX = "cell_labels_"  # optional, RFC 6
+    # defaults of the instrument SpatialData object
+    POINTS_KEY = "transcripts"
+    TRANSCRIPT_ID = "transcript_id"
+    ROW_INDEX = "row_index"
+    GENE_KEY = "feature_name"
+    # table annotation
+    REGION_KEY = "region"
+    INSTANCE_KEY = "cell_id"
+
+
+@unique
+class ProsegKeys(ModeEnum):
+    """Keys of the SpatialData output of *Proseg* >= 3 (``--output-spatialdata``)."""
+
+    # elements
+    TRANSCRIPTS = "transcripts"
+    CELL_BOUNDARIES = "cell_boundaries"
+    TABLE = "table"
+    # columns
+    TRANSCRIPT_ID = "transcript_id"
+    ASSIGNMENT = "assignment"
+    CELL = "cell"
+
+
+@unique
+class BidcellKeys(ModeEnum):
+    """Keys of BIDCell's config (YAML) and output files, with BIDCell's defaults."""
+
+    # config sections and entries
+    FILES = "files"
+    DATA_DIR = "data_dir"
+    AFFINE = "affine"
+    TRANSCRIPTS = "transcripts"
+    TESTING = "testing_params"
+    EXPERIMENT_DIRS = "experiment_dirs"
+    # output files (names are configurable in BIDCell; these are its defaults)
+    TRANSCRIPTS_PROCESSED = "transcripts_processed.csv"
+    AFFINE_FILE = "affine.csv"
+    CELL_GENE_MATRICES = "cell_gene_matrices"
+    EXPRESSION = "expr_mat.csv"
+    MODEL_OUTPUTS = "model_outputs"
+    TEST_OUTPUT = "test_output"
+    # columns of the processed transcripts and the expression matrix
+    X = "x_location"
+    Y = "y_location"
+    GENE = "feature_name"
+    CELL_ID = "cell_id"
+
+
+@unique
+class LabelSegmentationKeys(ModeEnum):
+    """Keys of label-image (mask) segmentation outputs, as written by the openproblems segmentation task."""
+
+    LABELS = "segmentation"
+
+
+@unique
+class BaysorKeys(ModeEnum):
+    """Keys of the output of *Baysor* (``baysor run -o <dir>/``)."""
+
+    # files; Baysor names them after the molecule CSV (``-o <dir>/<name>.csv``), ``segmentation`` by default
+    DEFAULT_PREFIX = "segmentation"
+    MOLECULES_SUFFIX = ".csv"
+    POLYGONS_SUFFIX = "_polygons_2d.json"
+    POLYGONS_SUFFIX_LEGACY = "_polygons.json"
+    COUNTS_SUFFIX = "_counts.loom"
+    COUNTS_SUFFIX_LEGACY = "_counts.tsv"
+    # columns of the molecule CSV; the transcript IDs are a column of Baysor's input, copied to its output
+    TRANSCRIPT_ID = "transcript_id"
+    CELL = "cell"
+    IS_NOISE = "is_noise"
+    # loom count matrix (genes x cells)
+    LOOM_MATRIX = "matrix"
+    LOOM_GENES = "row_attrs/Name"
+    LOOM_CELL_ATTRS = "col_attrs"
+    LOOM_CELLS = "Name"
+    LOOM_CELL_INDEX = "CellID"
+
+
+@unique
+class SeggerKeys(ModeEnum):
+    """Keys of the output of *Segger* (``segger segment -o <dir>/`` and ``segger export``)."""
+
+    # files; Segger >= 1.0 writes ``segger_segmentation.parquet`` and exports into ``export/``
+    EXPORT_DIR = "export"
+    SEGMENTATION_FILE = "segger_segmentation.parquet"
+    TRANSCRIPTS_FILE_LEGACY = "segger_transcripts.parquet"
+    TRANSCRIPTS_FILE_EXPORT = "transcripts.parquet"
+    BOUNDARIES_FILE = "cell_boundaries.parquet"
+    BOUNDARIES_FILE_LEGACY = "segger_cell_boundaries.parquet"
+    COUNTS_FILE = "adata.h5ad"
+    COUNTS_FILE_LEGACY = "segger_adata.h5ad"
+    # columns of the transcript parquet
+    TRANSCRIPT_ID = "transcript_id"
+    ROW_INDEX = "row_index"
+    FEATURE_NAME = "feature_name"
+    SEGGER_CELL_ID = "segger_cell_id"
+    FILTERED = "filtered"
+    BOUND_LEGACY = "bound"
+    SIMILARITY = "segger_similarity"
+    SIMILARITY_THRESHOLD = "similarity_threshold"
+    CONVERGED = "converged"
+    # columns of boundaries and table
+    CELL_ID = "cell_id"

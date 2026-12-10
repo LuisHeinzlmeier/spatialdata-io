@@ -44,6 +44,21 @@ I/O for the `spatialdata` project.
    geojson
 ```
 
+### Segmentation results
+
+Add the results of segmentation methods (e.g. Proseg) to a SpatialData object read from the instrument output.
+
+```{eval-rst}
+.. currentmodule:: spatialdata_io
+
+.. autosummary::
+   :toctree: generated
+
+   experimental.add_segmentation
+   experimental.add_segmentation_labels
+   experimental.add_segmentation_result
+```
+
 ### Conversion functions
 
 ```{eval-rst}
