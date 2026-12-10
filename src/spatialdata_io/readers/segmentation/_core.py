@@ -44,6 +44,7 @@ LABELS_PREFIX = SegmentationKeys.LABELS_PREFIX.value
 GENE_KEY = SegmentationKeys.GENE_KEY.value
 POINTS_KEY = SegmentationKeys.POINTS_KEY.value
 TRANSCRIPT_ID = SegmentationKeys.TRANSCRIPT_ID.value
+ROW_INDEX = SegmentationKeys.ROW_INDEX.value
 REGION_KEY = SegmentationKeys.REGION_KEY.value
 INSTANCE_KEY = SegmentationKeys.INSTANCE_KEY.value
 
@@ -89,6 +90,46 @@ def _as_keys(values: Any, integer_ids: bool) -> np.ndarray:
     if integer_ids:
         return arr.astype("int64")
     return arr.astype(str).astype(object)
+
+
+def _resolve_row_index(
+    cell_ids: pd.Series[Any],
+    points: Any,
+    points_key: str,
+    transcript_id_key: str,
+) -> pd.Series[Any]:
+    """Map 0-based row positions in the raw transcripts table (e.g. Segger >= 1.0 ``row_index``) to transcript IDs."""
+    if not pd.api.types.is_integer_dtype(cell_ids.index.dtype):
+        raise ValueError(f"`cell_ids` indexed by `{ROW_INDEX}` must have an integer index.")
+    if not cell_ids.index.is_unique:
+        raise ValueError("`cell_ids` contains duplicated transcript row indices.")
+    row_idx = cell_ids.index.to_numpy(dtype="int64")
+    expected_genes = cell_ids.attrs.get(GENE_KEY)
+    gene_col = (points.attrs.get("spatialdata_attrs") or {}).get("feature_key") or GENE_KEY
+    has_genes = expected_genes is not None and gene_col in points.columns
+    pts_df = points[[transcript_id_key, gene_col] if has_genes else [transcript_id_key]].compute()
+    tx_ids = pts_df[transcript_id_key].to_numpy()
+    if len(row_idx) > 0 and (int(row_idx.min()) < 0 or int(row_idx.max()) >= len(tx_ids)):
+        bad = int(row_idx.min()) if int(row_idx.min()) < 0 else int(row_idx.max())
+        raise ValueError(
+            f"`cell_ids` row index `{bad}` is out of bounds for `sdata.points['{points_key}']` "
+            f"({len(tx_ids)} transcripts); `sdata` must hold the unmodified instrument transcripts."
+        )
+    if len(row_idx) > 0 and has_genes:
+        got_genes = pts_df[gene_col].iloc[row_idx].astype(str).to_numpy(dtype=object)
+        exp_genes = np.asarray(expected_genes, dtype=str).astype(object)
+        mismatch = got_genes != exp_genes
+        if bool(mismatch.any()):
+            first = int(np.flatnonzero(mismatch)[0])
+            raise ValueError(
+                f"Gene mismatch at `{ROW_INDEX}={int(row_idx[first])}` (`sdata.points['{points_key}']` has "
+                f"`{got_genes[first]}`, segmentation has `{exp_genes[first]}`); "
+                "`sdata` must hold the unmodified instrument transcripts in their original row order."
+            )
+    resolved = cell_ids.copy()
+    resolved.attrs.pop(GENE_KEY, None)
+    resolved.index = pd.Index(tx_ids[row_idx], name=transcript_id_key)
+    return resolved
 
 
 def add_segmentation_result(
@@ -151,6 +192,9 @@ def add_segmentation_result(
 
     # 1. Cell of each transcript, matched by transcript ID. The lookup uses sorted numpy arrays (not a pandas index)
     # and positional assignment, so it is safe when dask processes several partitions in parallel threads.
+    # Segger >= 1.0 drops transcript_id and stores 0-based row_index in the raw transcripts file.
+    if cell_ids.index.name == ROW_INDEX:
+        cell_ids = _resolve_row_index(cell_ids, points, points_key, transcript_id_key)
     integer_ids = pd.api.types.is_integer_dtype(cell_ids.index.dtype) and pd.api.types.is_integer_dtype(
         points[transcript_id_key].dtype
     )

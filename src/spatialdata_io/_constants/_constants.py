@@ -433,6 +433,7 @@ class SegmentationKeys(ModeEnum):
     # defaults of the instrument SpatialData object
     POINTS_KEY = "transcripts"
     TRANSCRIPT_ID = "transcript_id"
+    ROW_INDEX = "row_index"
     GENE_KEY = "feature_name"
     # table annotation
     REGION_KEY = "region"
@@ -506,3 +507,30 @@ class BaysorKeys(ModeEnum):
     LOOM_CELL_ATTRS = "col_attrs"
     LOOM_CELLS = "Name"
     LOOM_CELL_INDEX = "CellID"
+
+
+@unique
+class SeggerKeys(ModeEnum):
+    """Keys of the output of *Segger* (``segger segment -o <dir>/`` and ``segger export``)."""
+
+    # files; Segger >= 1.0 writes ``segger_segmentation.parquet`` and exports into ``export/``
+    EXPORT_DIR = "export"
+    SEGMENTATION_FILE = "segger_segmentation.parquet"
+    TRANSCRIPTS_FILE_LEGACY = "segger_transcripts.parquet"
+    TRANSCRIPTS_FILE_EXPORT = "transcripts.parquet"
+    BOUNDARIES_FILE = "cell_boundaries.parquet"
+    BOUNDARIES_FILE_LEGACY = "segger_cell_boundaries.parquet"
+    COUNTS_FILE = "adata.h5ad"
+    COUNTS_FILE_LEGACY = "segger_adata.h5ad"
+    # columns of the transcript parquet
+    TRANSCRIPT_ID = "transcript_id"
+    ROW_INDEX = "row_index"
+    FEATURE_NAME = "feature_name"
+    SEGGER_CELL_ID = "segger_cell_id"
+    FILTERED = "filtered"
+    BOUND_LEGACY = "bound"
+    SIMILARITY = "segger_similarity"
+    SIMILARITY_THRESHOLD = "similarity_threshold"
+    CONVERGED = "converged"
+    # columns of boundaries and table
+    CELL_ID = "cell_id"
